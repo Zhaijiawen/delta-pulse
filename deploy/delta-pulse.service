@@ -1,0 +1,28 @@
+[Unit]
+Description=delta-pulse: Hyperliquid funding-rate research data collector (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 按实际部署路径和运行用户修改下面两行
+User=ubuntu
+WorkingDirectory=/opt/delta-pulse
+ExecStart=/opt/delta-pulse/.venv/bin/python /opt/delta-pulse/run.py --config /opt/delta-pulse/config.json
+Restart=always
+RestartSec=10
+# 崩溃循环保护：60 秒内最多重启 5 次
+StartLimitIntervalSec=60
+StartLimitBurst=5
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONHASHSEED=0
+# 只读 /info，无需任何特权
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+# 日志已由程序按天写入 logs/delta_pulse.log；stdout 仍进 journal 以便 journalctl -u delta-pulse 查看
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

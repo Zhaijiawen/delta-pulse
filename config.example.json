@@ -1,0 +1,30 @@
+{
+  "poll_interval_sec": 60,
+  "hip3_poll_every": 1,
+  "perp_dexs_refresh_every": 10,
+  "baseline_every": 5,
+  "heartbeat_every": 10,
+
+  "funding_threshold": 0.0005,
+  "watch_min_volume_usd": 5000000,
+  "force_watch": [],
+  "ignore": [],
+
+  "max_book_targets": 20,
+  "book_every": 1,
+  "book_include_spot": true,
+  "sim_sizes_usd": [500, 1000],
+  "depth_band_pct": 0.5,
+  "store_levels": 0,
+  "spot_min_volume_usd": 1000000,
+
+  "request_timeout_sec": 10,
+  "max_retries": 4,
+  "min_request_gap_ms": 60,
+  "rate_budget_per_min": 900,
+
+  "db_path": "data/delta_pulse.db",
+  "log_dir": "logs",
+  "log_level": "INFO",
+  "log_backup_days": 14
+}
