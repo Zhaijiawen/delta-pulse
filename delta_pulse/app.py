@@ -26,7 +26,8 @@ def setup_logging(cfg: Config) -> None:
     root.setLevel(logging.DEBUG)
     root.propagate = False
     fmt_file = logging.Formatter("%(asctime)s %(levelname)-7s %(name)-22s %(message)s")
-    fmt_console = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%H:%M:%S")
+    fmt_file.converter = time.gmtime  # 文件日志固定用 UTC，与按天轮转的文件名日期一致
+    fmt_console = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%H:%M:%S")  # 控制台用服务器本地时间
 
     file_handler = logging.handlers.TimedRotatingFileHandler(
         os.path.join(cfg.log_dir, "delta_pulse.log"), when="midnight", backupCount=cfg.log_backup_days,
