@@ -2,6 +2,7 @@
   "poll_interval_sec": 60,
   "hip3_poll_every": 1,
   "perp_dexs_refresh_every": 10,
+  "dead_dex_recheck_every": 12,
   "baseline_every": 5,
   "heartbeat_every": 10,
 

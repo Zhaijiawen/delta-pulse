@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "poll_interval_sec": 60,        # 全市场行情扫描周期（秒）
     "hip3_poll_every": 1,           # 每 N 个周期拉取一次 HIP-3 市场（1 = 每周期）
     "perp_dexs_refresh_every": 10,  # 每 N 个周期刷新一次 perpDexs 列表（HIP-3 dex 增减很少见）
+    "dead_dex_recheck_every": 12,  # 空/全下架 HIP-3 dex 每 12 周期复查（默认约 12 分钟）
     "baseline_every": 5,            # 非关注标的每 N 个周期落一条完整费率快照（关注标的每周期都落）
     "heartbeat_every": 10,          # 每 N 个周期打印一次心跳
     "checkpoint_every_min": 60,     # 每 N 分钟执行一次 WAL checkpoint，控制 -wal 文件体积

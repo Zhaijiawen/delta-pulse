@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS markets (
     spot_pair       TEXT,                   -- 现货交易对的接口名称（多为 '@N'，用于 l2Book）
     spot_quote      TEXT,                   -- 现货计价资产（USDC / USDH / USDT0 ...）
     spot_alias      TEXT,                   -- 仅有“变体”现货（如 UBTC、kPEPE 之于 PEPE）时记录提示，非严格对冲配对
+    wrapped_spot_candidate INTEGER NOT NULL DEFAULT 0, -- UETH/UBTC/USOL 等包装现货候选，需人工评估
     first_seen_ts   INTEGER NOT NULL,
     updated_ts      INTEGER NOT NULL,
     PRIMARY KEY (dex, coin)
@@ -132,6 +133,9 @@ class Storage:
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.execute("PRAGMA foreign_keys=OFF")
         self.conn.executescript(SCHEMA)
+        market_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(markets)")}
+        if "wrapped_spot_candidate" not in market_cols:
+            self.conn.execute("ALTER TABLE markets ADD COLUMN wrapped_spot_candidate INTEGER NOT NULL DEFAULT 0")
         # 重启后恢复进行中的脉冲事件
         self._open_events: dict[tuple[str, str, str], dict[str, Any]] = {}
         for r in self.conn.execute("SELECT * FROM funding_events WHERE end_ts IS NULL"):
@@ -177,13 +181,13 @@ class Storage:
         self.conn.execute("BEGIN")
         self.conn.executemany(
             """INSERT INTO markets (dex, coin, sz_decimals, max_leverage, only_isolated, is_delisted,
-                                    has_spot, spot_pair, spot_quote, spot_alias, first_seen_ts, updated_ts)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    has_spot, spot_pair, spot_quote, spot_alias, wrapped_spot_candidate, first_seen_ts, updated_ts)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(dex, coin) DO UPDATE SET
                  sz_decimals=excluded.sz_decimals, max_leverage=excluded.max_leverage,
                  only_isolated=excluded.only_isolated, is_delisted=excluded.is_delisted,
                  has_spot=excluded.has_spot, spot_pair=excluded.spot_pair, spot_quote=excluded.spot_quote,
-                 spot_alias=excluded.spot_alias, updated_ts=excluded.updated_ts""",
+                 spot_alias=excluded.spot_alias, wrapped_spot_candidate=excluded.wrapped_spot_candidate, updated_ts=excluded.updated_ts""",
             rows,
         )
         self.conn.execute("COMMIT")

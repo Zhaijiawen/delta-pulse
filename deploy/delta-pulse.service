@@ -11,6 +11,8 @@ WorkingDirectory=/opt/delta-pulse
 ExecStart=/opt/delta-pulse/.venv/bin/python /opt/delta-pulse/run.py --config /opt/delta-pulse/config.json
 Restart=always
 RestartSec=10
+# 收到 SIGTERM 后留 45 秒完成当前有界请求/提交；超时由 systemd 强制终止
+TimeoutStopSec=45
 # 崩溃循环保护：60 秒内最多重启 5 次
 StartLimitIntervalSec=60
 StartLimitBurst=5

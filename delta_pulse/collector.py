@@ -16,7 +16,6 @@ from .storage import Storage, _f
 log = logging.getLogger("delta_pulse.collector")
 
 MAIN_DEX = ""  # 主永续 dex 在 perpDexs 中返回 null，内部用空字符串表示
-DEAD_DEX_RECHECK_EVERY = 60  # 全部标的已下架的 dex，每多少个周期复查一次（60 周期 ≈ 1 小时）
 
 
 class Collector:
@@ -161,20 +160,21 @@ class Collector:
             return summary
 
         # 1) 各永续 dex 行情（主永续每周期；HIP-3 按 hip3_poll_every）
-        #    标的已全部下架的 dex（perpDexs 中仍会列出）只每小时复查一次，节省权重
+        #    空闲 dex 按配置复查，避免新标的长时间漏采
         assets: list[dict[str, Any]] = []
         for dex in self.perp_dexs or [MAIN_DEX]:
             if dex != MAIN_DEX and not hip3_round:
                 continue
-            if dex in self._dead_dexs and self.cycle % DEAD_DEX_RECHECK_EVERY != 0:
+            recheck_every = max(1, cfg.dead_dex_recheck_every)
+            if dex in self._dead_dexs and self.cycle % recheck_every != 0:
                 continue
             got = self._fetch_perp_dex(dex, ts)
             if got is None:
                 log.warning("metaAndAssetCtxs 失败，本周期跳过 dex=%r", dex)
                 continue
-            if got and all(a["is_delisted"] for a in got):
+            if not got or all(a["is_delisted"] for a in got):
                 if dex not in self._dead_dexs:
-                    log.info("dex=%r 的 %d 个标的已全部下架，之后每小时复查一次", dex, len(got))
+                    log.info("dex=%r 的 %d 个标的已全部下架，之后每 %d 周期复查", dex, len(got), recheck_every)
                 self._dead_dexs.add(dex)
                 self._dead_dex_assets[dex] = got
                 continue
@@ -242,8 +242,8 @@ class Collector:
         market_rows = []
         for a in assets + [a for dead in self._dead_dex_assets.values() for a in dead]:
             market_rows.append((a["dex"], a["coin"], a["sz_decimals"], a["max_leverage"], a["only_isolated"], a["is_delisted"],
-                                a["has_spot"], a["spot_pair"], a["spot_quote"], a["spot_alias"], now, now))
-        h = hashlib.md5(repr([(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]) for r in market_rows]).encode()).hexdigest()
+                                a["has_spot"], a["spot_pair"], a["spot_quote"], a["spot_alias"], int(bool(a["spot_alias"] and a["spot_alias"].startswith("U"))), now, now))
+        h = hashlib.md5(repr([r[:-2] for r in market_rows]).encode()).hexdigest()
         if h != self._markets_hash and (spot_ok or self._markets_hash is None):
             self.store.upsert_markets(market_rows)
             self._markets_hash = h

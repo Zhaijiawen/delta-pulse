@@ -165,6 +165,7 @@ sqlite3 data/delta_pulse.db "select coin, count(*), avg(abs(funding)) from fundi
 | `poll_interval_sec` | 60 | 全市场行情扫描周期（秒），不要小于 20 |
 | `hip3_poll_every` | 1 | 每 N 个周期拉一次 HIP-3 dex 行情（主永续始终每周期拉） |
 | `perp_dexs_refresh_every` | 10 | 每 N 个周期刷新一次 dex 列表 |
+| `dead_dex_recheck_every` | 12 | 无活跃标的的 HIP-3 dex 每 N 周期复查一次（默认约 12 分钟） |
 | `baseline_every` | 5 | 非关注标的每 N 个周期写一条费率快照 |
 | `funding_threshold` | 0.0005 | 费率关注阈值（小数；0.0005 = 0.05%/h ≈ 1.2%/天） |
 | `watch_min_volume_usd` | 5000000 | 有同名现货的永续需满足的 24h 成交额 |
@@ -249,7 +250,8 @@ spotAssetCtxs[m]        = {coin: 交易对名称, markPx, midPx, prevDayPx, dayN
 - 交易对的 `name` 只有极少数规范名（实测仅 `PURR/USDC`），其余都是 `@N`；**`l2Book` 请求必须用这个 `name`**，用 `ETH/USDC` 这类拼接名会返回 `null`。
 - `tokens` 是两个整数索引，分别到 `tokens` 里查基础资产和计价资产名称。计价资产不全是 USDC（实测还有 USDH、USDT0、USDE），映射时优先取 USDC。
 - `spotAssetCtxs` 的条目数远多于 `universe`（实测 1201 vs 361，含已下架交易对），**必须按 `ctx.coin == universe.name` 匹配，不能按位置对齐**。
-- 同名匹配只对主永续做（HIP-3 标的没有现货）。另外两类“看起来像”但**不是同一资产**的情况只记在 `markets.spot_alias` 作提示：现货 `U`+币名 是单位包装代币（UBTC、UETH、USOL…），永续 `k`+币名 是 1000 倍合约（kPEPE…）。
+- 同名匹配只对主永续做（HIP-3 标的没有现货）。另外两类“看起来像”但**不是同一资产**的情况只记在 `markets.spot_alias` 作提示：现货 `U`+币名 是单位包装代币（UBTC、UETH、USOL…），并单独标记 `wrapped_spot_candidate=1`，便于与普通无配对标的分组分析；永续 `k`+币名 是 1000 倍合约（kPEPE…）。这类候选不作为严格现货对冲配对。
+- 费率快照中关注标的每周期记录，非关注标的按 `baseline_every` 稀疏记录（默认每 5 周期一次）。横向对比和费率变化率分析应按时间窗口对齐，不能将缺失周期当作零费率或连续采样。
 
 ### 5.5 限频注意事项
 
