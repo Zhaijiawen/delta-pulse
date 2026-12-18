@@ -1,1 +1,2 @@
 httpx>=0.27
+websockets>=13,<16

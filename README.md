@@ -1,5 +1,42 @@
 # delta-pulse
 
+## 统一运行七天研究
+
+在服务器更新仓库后，先停止旧的采集进程，再运行
+
+```bash
+cd ~/delta-pulse
+git pull --ff-only origin main
+bash scripts/start_research.sh
+```
+
+启动脚本安装依赖，后台运行资金费采集和 HIP-3 数据流，默认七天后停止。已有数据库会继续写入。通过以下命令查看日志或提前停止
+
+```bash
+tail -f logs/research.out
+bash scripts/stop_research.sh
+```
+
+采集结束后打包
+
+```bash
+bash scripts/pack_research.sh
+ls -lh dist/*research*.tar.gz
+```
+
+打包时也可以继续运行采集。脚本分别备份两个数据库，压缩包位于 `dist/`。下载整个压缩包即可。若启动或采集失败，查看 `logs/research.out`。两个子进程之一异常退出时，管理进程会停止另一项采集。
+
+HIP-3 默认订阅 NVDA、TSLA、SP500、GOLD、CL。盘口每币最多每秒保存一次前五档，逐笔成交单独保存，预言机和标记价格通过公开行情每 15 秒读取。预言机的时间为本地观测时间，无法据此确认外部市场价格的新鲜度。没有独立的美股行情源，需结合外部参考价格核对偏离。
+
+可在项目目录分析
+
+```bash
+.venv/bin/python scripts/analyze_cross.py --db data/delta_pulse.db
+.venv/bin/python scripts/analyze_hip3.py --db data/hip3_research.db --threshold-bps 30
+```
+
+HIP-3 分析按参考价偏离统计未来报价变化，可通过 `--fee-bps` 指定单次吃单费用。默认费用为零。盘口快照无法还原挂单排队与实际成交，时段标签仅按美东股票时钟划分，未计节假日。
+
 Hyperliquid 资金费率套利**前期调研**用的只读数据采集与盘口深度评估脚本。
 
 - 只调用公开的 `POST /info` 接口，**不含任何下单、撤单、划转逻辑**，不需要私钥。

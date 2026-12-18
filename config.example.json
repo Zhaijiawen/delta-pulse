@@ -18,6 +18,10 @@
   "binance_api_url": "https://api.binance.com",
   "binance_quote": "USDC",
   "cross_max_lag_sec": 15,
+  "hip3_coins": ["xyz:NVDA", "xyz:TSLA", "xyz:SP500", "xyz:GOLD", "xyz:CL"],
+  "hip3_db_path": "data/hip3_research.db",
+  "hip3_context_interval_sec": 15,
+  "hip3_book_min_interval_sec": 1.0,
 
   "max_book_targets": 20,
   "book_every": 1,

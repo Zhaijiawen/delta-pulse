@@ -54,6 +54,13 @@ DEFAULTS: dict[str, Any] = {
     "binance_quote": "USDC",
     "cross_max_lag_sec": 15,
 
+    # HIP-3 短时价格偏离研究
+    "hip3_coins": ["xyz:NVDA", "xyz:TSLA", "xyz:SP500", "xyz:GOLD", "xyz:CL"],
+    "hip3_db_path": "data/hip3_research.db",
+    "hip3_context_interval_sec": 15,
+    "hip3_book_min_interval_sec": 1.0,
+    "hip3_ws_url": "wss://api.hyperliquid.xyz/ws",
+
     # ---------- 盘口 / 滑点模拟 ----------
     "max_book_targets": 20,         # 每个抓盘口周期最多抓多少个永续标的（按 |费率| 降序）
     "book_every": 1,                # 每 N 个周期抓一次盘口
@@ -132,6 +139,12 @@ class Config:
             raise ValueError("cross_max_lag_sec 必须大于 0")
         if d["binance_quote"] != "USDC":
             raise ValueError("当前跨平台基差计算仅支持 USDC 计价")
+        if not isinstance(d["hip3_coins"], list) or any(
+            not isinstance(c, str) or ":" not in c for c in d["hip3_coins"]
+        ):
+            raise ValueError("hip3_coins 必须是带 dex 前缀的合约名称列表")
+        if d["hip3_context_interval_sec"] < 5 or d["hip3_book_min_interval_sec"] <= 0:
+            raise ValueError("HIP-3 行情间隔须至少 5 秒，盘口间隔须大于 0")
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self._data)
