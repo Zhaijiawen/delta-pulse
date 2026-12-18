@@ -14,6 +14,10 @@
   "study_spot_quote": "USDC",
   "funding_history_every_sec": 3600,
   "funding_history_initial_hours": 168,
+  "binance_spot_symbols": {"BTC": "BTCUSDC", "ETH": "ETHUSDC", "SOL": "SOLUSDC"},
+  "binance_api_url": "https://api.binance.com",
+  "binance_quote": "USDC",
+  "cross_max_lag_sec": 15,
 
   "max_book_targets": 20,
   "book_every": 1,

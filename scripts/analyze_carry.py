@@ -113,7 +113,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="data/delta_pulse.db")
     parser.add_argument("--hours", type=int, nargs="+", default=[24, 48, 72])
-    parser.add_argument("--notional", type=float, default=1000)
+    parser.add_argument("--notional", type=float, default=1000.0)
     parser.add_argument("--fee-bps", type=float, default=23,
                         help="两腿往返手续费，按单腿名义金额计，默认 23 bps")
     parser.add_argument("--slippage-bps", type=float, default=0,

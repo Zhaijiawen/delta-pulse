@@ -48,6 +48,11 @@ DEFAULTS: dict[str, Any] = {
     "study_spot_quote": "USDC",
     "funding_history_every_sec": 3600,
     "funding_history_initial_hours": 168,
+    # Binance 公开现货与 HL 永续的显式映射，默认统一以 USDC 计价。
+    "binance_spot_symbols": {"BTC": "BTCUSDC", "ETH": "ETHUSDC", "SOL": "SOLUSDC"},
+    "binance_api_url": "https://api.binance.com",
+    "binance_quote": "USDC",
+    "cross_max_lag_sec": 15,
 
     # ---------- 盘口 / 滑点模拟 ----------
     "max_book_targets": 20,         # 每个抓盘口周期最多抓多少个永续标的（按 |费率| 降序）
@@ -118,6 +123,15 @@ class Config:
             raise ValueError("study_spot_bases 必须是永续名称到现货基础资产名称的映射")
         if d["funding_history_every_sec"] < 60 or d["funding_history_initial_hours"] < 1:
             raise ValueError("历史费率间隔至少 60 秒，初始回溯至少 1 小时")
+        if not isinstance(d["binance_spot_symbols"], dict) or any(
+            not isinstance(k, str) or not k or not isinstance(v, str) or not v
+            for k, v in d["binance_spot_symbols"].items()
+        ):
+            raise ValueError("binance_spot_symbols 必须是永续名称到 Binance 现货交易对的映射")
+        if d["cross_max_lag_sec"] <= 0:
+            raise ValueError("cross_max_lag_sec 必须大于 0")
+        if d["binance_quote"] != "USDC":
+            raise ValueError("当前跨平台基差计算仅支持 USDC 计价")
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self._data)

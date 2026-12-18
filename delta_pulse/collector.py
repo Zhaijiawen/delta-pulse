@@ -9,6 +9,7 @@ from collections import defaultdict
 from typing import Any
 
 from .analytics import analyze_book
+from .binance_spot import BinanceSpot
 from .client import HLClient
 from .config import Config
 from .storage import Storage, _f
@@ -35,6 +36,11 @@ class Collector:
         self.last_top: list[dict[str, Any]] = []
         self.last_watch_count = 0
         self._history_next: dict[tuple[str, str], float] = {}
+        self.binance = BinanceSpot(cfg.binance_api_url, cfg.request_timeout_sec,
+                                   cfg.binance_spot_symbols, cfg.binance_quote)
+
+    def close(self) -> None:
+        self.binance.close()
 
     # ------------------------------------------------------------------ 元数据
     def _refresh_perp_dexs(self) -> bool:
@@ -152,7 +158,8 @@ class Collector:
     def _collect_history(self, assets: list[dict[str, Any]], now: int) -> None:
         for a in assets:
             dex, coin = a["dex"], a["coin"]
-            if a["is_delisted"] or coin in self.cfg.ignore or coin not in self.cfg.study_spot_bases:
+            if (a["is_delisted"] or coin in self.cfg.ignore
+                    or coin not in self.cfg.study_spot_bases and coin not in self.cfg.binance_spot_symbols):
                 continue
             key = (dex, coin)
             if time.monotonic() < self._history_next.get(key, 0):
@@ -253,6 +260,7 @@ class Collector:
                 and (
                     a["coin"] in force
                     or a["coin"] in cfg.study_spot_bases
+                    or a["coin"] in cfg.binance_spot_symbols
                     or (funding is not None and abs(funding) >= thr)
                     or (a["has_spot"] and (a["day_ntl_vlm"] or 0) >= cfg.watch_min_volume_usd)
                 )
@@ -304,9 +312,10 @@ class Collector:
 
         # 6) 盘口与滑点模拟：只对关注标的，按 |费率| 降序取前 max_book_targets 个
         book_rows = []
+        external_rows = []
         if book_round:
-            study = [a for a in watched if a["coin"] in cfg.study_spot_bases]
-            others = [a for a in watched if a["coin"] not in cfg.study_spot_bases]
+            study = [a for a in watched if a["coin"] in cfg.study_spot_bases or a["coin"] in cfg.binance_spot_symbols]
+            others = [a for a in watched if a["coin"] not in cfg.study_spot_bases and a["coin"] not in cfg.binance_spot_symbols]
             targets = study + sorted(others, key=lambda a: (-(abs(a["funding"] or 0)), -(a["day_ntl_vlm"] or 0)))[:cfg.max_book_targets]
             summary["book_targets"] = len(targets)
             for a in targets:
@@ -315,10 +324,29 @@ class Collector:
                 if a["dex"] != MAIN_DEX:
                     payload["dex"] = a["dex"]
                 book = self.client.info(payload)
+                perp_observed = int(time.time() * 1000)
                 if not isinstance(book, dict):
                     log.warning("l2Book 无数据 coin=%s", coin)
                     continue
                 self._book_rows_for(book, a["dex"], coin, "perp", coin, ts, book_rows)
+                if coin in cfg.binance_spot_symbols:
+                    external = self.binance.book(coin)
+                    if external and abs(external[1] - perp_observed) > cfg.cross_max_lag_sec * 1000:
+                        log.debug("跨平台盘口时间差超限 %s", coin)
+                        external = None
+                    if external:
+                        symbol, observed, spot_book = external
+                        try:
+                            res = analyze_book(spot_book, cfg.sim_sizes_usd, cfg.depth_band_pct)
+                            if res:
+                                external_rows.append((
+                                    ts, a["dex"], coin, "binance", symbol, cfg.binance_quote,
+                                    perp_observed, observed, book.get("time"), res["best_bid"],
+                                    res["best_ask"], res["mid"], res["spread_bps"], res["bid_depth"],
+                                    res["ask_depth"], self.store.dumps(res["sim"]),
+                                ))
+                        except (KeyError, TypeError, ValueError):
+                            log.warning("Binance 盘口数值异常 %s", symbol)
                 study_pair = self._study_pair(coin) if coin in cfg.study_spot_bases else None
                 pair = study_pair or a["spot_pair"]
                 if pair and cfg.book_include_spot:
@@ -341,6 +369,9 @@ class Collector:
             st["requests"], st["errors"], st["rate_deferred"],
         )
         summary["new_events"] = self.store.commit_cycle(cycle_row, funding_rows, spot_rows, book_rows, event_states, thr)
+        self.store.save_external_books(external_rows)
+        if external_rows:
+            log.debug("跨平台盘口行 %d", len(external_rows))
         self._collect_history(assets, ts)
 
         self.last_top = sorted(assets, key=lambda a: -(abs(a["funding"] or 0)))[:5]

@@ -59,6 +59,9 @@ def heartbeat(cfg: Config, store: Storage, client: HLClient, collector: Collecto
         for a in collector.last_top if a.get("funding") is not None
     ) or "无数据"
     st = client.stats
+    cross_count, cross_ts = store.conn.execute("SELECT COUNT(*), MAX(ts) FROM external_spot_books").fetchone()
+    log.info("跨平台盘口累计 %d | 最新 %s UTC", cross_count,
+             time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(cross_ts / 1000)) if cross_ts else "-")
     log.info(
         "心跳 | 周期成功/失败 %d/%d | 关注标的 %d | 高费率 Top5: %s | 库大小 %s | 快照 费率=%d 盘口=%d 现货=%d 事件=%d | 请求 %d 错误 %d 限速跳过 %d | 最新采集 %s",
         cycles_ok, cycles_fail, collector.last_watch_count, top, human_size(store.db_size_bytes()),
@@ -92,6 +95,8 @@ def main() -> int:
         log.info("强制关注: %s", cfg.force_watch)
     if cfg.ignore:
         log.info("忽略: %s", cfg.ignore)
+    if cfg.binance_spot_symbols:
+        log.info("Binance 现货映射 %s | 计价 %s", cfg.binance_spot_symbols, cfg.binance_quote)
 
     stop = threading.Event()
 
@@ -140,6 +145,7 @@ def main() -> int:
         heartbeat(cfg, store, client, collector, cycles_ok, cycles_fail)
         log.info("delta-pulse 退出 | 周期成功/失败 %d/%d | 数据库 %s", cycles_ok, cycles_fail, human_size(store.db_size_bytes()))
         client.close()
+        collector.close()
         store.close()
     return 0
 

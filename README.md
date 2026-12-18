@@ -295,3 +295,29 @@ spotAssetCtxs[m]        = {coin: 交易对名称, markPx, midPx, prevDayPx, dayN
 ```
 
 脚本统计连续 24、48、72 个小时结算的空永续资金费，扣除按单腿名义价值计算的往返假设成本。盘口汇总显示两腿完整成交的样本数和单次入场滑点中位数。若窗口两端各有两分钟内的双腿盘口，还会给出按中价和等数量估算的基差损益。窗口相互重叠，资金费按固定名义金额估算，未计入保证金占用、借贷、强平风险及实际成交。默认手续费假设需按账户费率调整，滑点参数默认 0，须自行填写。历史费率不能补回过去未采集的盘口。
+
+### Binance 现货与 Hyperliquid 永续
+
+默认每周期同时采集 BTC、ETH、SOL 的 Hyperliquid 永续与 Binance USDC 现货盘口。通过 `binance_spot_symbols` 修改映射，空对象关闭跨平台采集。启动后用 Binance `exchangeInfo` 核对基础资产、计价资产和交易状态，盘口来自公开 `depth` 接口。无需 API 密钥。接口访问取决于服务器所在地区和 Binance 的服务可用性，失败会记录日志并稍后重试。
+
+跨平台数据存入 `external_spot_books`，用 `ts, dex, coin` 关联 `book_snapshots` 的永续行。两边观测时间差超过 `cross_max_lag_sec`（默认 15 秒）的样本不会保存。Binance REST 深度响应没有交易所时间戳，现货观测时间取请求起止时间的中点，实际盘口可能有延迟。
+
+运行七天可使用
+
+```bash
+cd ~/delta-pulse
+git pull --ff-only origin main
+mkdir -p logs data
+nohup .venv/bin/python -u run.py --config config.json --duration 604800 >> logs/stdout.log 2>&1 &
+echo $!
+```
+
+启动前停止旧采集进程。已有配置未设置新参数时使用默认值。日志心跳中的“跨平台盘口累计”和最新时间用于确认数据持续写入。七天后进程自动退出，运行时间以周期边界为准。
+
+```bash
+.venv/bin/python scripts/analyze_cross.py --db data/delta_pulse.db
+.venv/bin/python scripts/analyze_cross.py --db data/delta_pulse.db --notional 1000 --perp-fee-bps 4.5 --spot-fee-bps 10 --slippage-bps 5
+bash scripts/pack_data.sh
+```
+
+费用参数为单次成交的 bps，默认值仅供估算。分析分别报告资金费窗口、四腿即时滑点和有边界盘口的基差估算。滑点需通过参数计入净额。两边价格按 USD 和 USDC 近似等值，窗口重叠且资金费按固定名义价值估算。资金费历史可以回溯，跨平台盘口需从新版启动后积累。

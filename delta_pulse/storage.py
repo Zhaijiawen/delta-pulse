@@ -55,6 +55,16 @@ CREATE TABLE IF NOT EXISTS funding_history (
     PRIMARY KEY (dex, coin, ts)
 ) WITHOUT ROWID;
 
+-- 跨平台现货盘口，ts 与本轮 HL 盘口关联，接收时间单独保存。
+CREATE TABLE IF NOT EXISTS external_spot_books (
+    ts INTEGER NOT NULL, dex TEXT NOT NULL, coin TEXT NOT NULL,
+    venue TEXT NOT NULL, symbol TEXT NOT NULL, quote TEXT NOT NULL,
+    perp_observed_ts INTEGER NOT NULL, spot_observed_ts INTEGER NOT NULL,
+    perp_server_ts INTEGER, best_bid REAL, best_ask REAL, mid REAL,
+    spread_bps REAL, bid_depth REAL, ask_depth REAL, sim_json TEXT NOT NULL,
+    PRIMARY KEY (ts, dex, coin, venue)
+) WITHOUT ROWID;
+
 -- 现货行情快照（高成交量交易对 + 所有被映射到永续的交易对）
 CREATE TABLE IF NOT EXISTS spot_snapshots (
     ts              INTEGER NOT NULL,
@@ -188,6 +198,14 @@ class Storage:
             self.conn.executemany(
                 "INSERT OR REPLACE INTO funding_history (dex, coin, ts, funding, premium, fetched_ts) VALUES (?, ?, ?, ?, ?, ?)", rows
             )
+
+    def save_external_books(self, rows: list[tuple]) -> None:
+        if rows:
+            with self.conn:
+                self.conn.execute("BEGIN")
+                self.conn.executemany(
+                    "INSERT OR REPLACE INTO external_spot_books VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows
+                )
 
     def table_counts(self) -> dict[str, int]:
         out = {}

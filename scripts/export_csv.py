@@ -17,7 +17,7 @@ import os
 import sqlite3
 import sys
 
-ALL_TABLES = ["funding_snapshots", "funding_history", "funding_events", "book_snapshots", "spot_snapshots", "markets", "cycles"]
+ALL_TABLES = ["funding_snapshots", "funding_history", "funding_events", "book_snapshots", "external_spot_books", "spot_snapshots", "markets", "cycles"]
 
 
 def export(conn: sqlite3.Connection, table: str, out_dir: str, expand_sim: bool) -> str:
