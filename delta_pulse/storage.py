@@ -48,6 +48,13 @@ CREATE TABLE IF NOT EXISTS funding_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_funding_coin ON funding_snapshots (dex, coin, ts);
 
+-- 交易所公布的历史小时费率，时间为接口返回的结算时间。
+CREATE TABLE IF NOT EXISTS funding_history (
+    dex TEXT NOT NULL, coin TEXT NOT NULL, ts INTEGER NOT NULL,
+    funding REAL NOT NULL, premium REAL, fetched_ts INTEGER NOT NULL,
+    PRIMARY KEY (dex, coin, ts)
+) WITHOUT ROWID;
+
 -- 现货行情快照（高成交量交易对 + 所有被映射到永续的交易对）
 CREATE TABLE IF NOT EXISTS spot_snapshots (
     ts              INTEGER NOT NULL,
@@ -167,6 +174,20 @@ class Storage:
             except OSError:
                 pass
         return total
+
+    def latest_funding_time(self, dex: str, coin: str) -> int | None:
+        return self.conn.execute(
+            "SELECT MAX(ts) FROM funding_history WHERE dex=? AND coin=?", (dex, coin)
+        ).fetchone()[0]
+
+    def save_funding_history(self, rows: list[tuple]) -> None:
+        if not rows:
+            return
+        with self.conn:
+            self.conn.execute("BEGIN")
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO funding_history (dex, coin, ts, funding, premium, fetched_ts) VALUES (?, ?, ?, ?, ?, ?)", rows
+            )
 
     def table_counts(self) -> dict[str, int]:
         out = {}

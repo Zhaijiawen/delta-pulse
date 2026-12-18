@@ -10,6 +10,10 @@
   "watch_min_volume_usd": 5000000,
   "force_watch": [],
   "ignore": [],
+  "study_spot_bases": {"HYPE": "HYPE", "BTC": "UBTC", "ETH": "UETH", "SOL": "USOL"},
+  "study_spot_quote": "USDC",
+  "funding_history_every_sec": 3600,
+  "funding_history_initial_hours": 168,
 
   "max_book_targets": 20,
   "book_every": 1,

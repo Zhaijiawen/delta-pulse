@@ -115,7 +115,12 @@ class HLClient:
                     self.stats["ok"] += 1
                     self.stats["weight_used"] += weight
                     try:
-                        return resp.json()
+                        data = resp.json()
+                        if req_type == "fundingHistory" and isinstance(data, list):
+                            extra = (len(data) + 19) // 20
+                            self._window.append((time.monotonic(), extra))
+                            self.stats["weight_used"] += extra
+                        return data
                     except ValueError:
                         log.error("响应不是合法 JSON type=%s body=%r", req_type, resp.text[:200])
                         return None

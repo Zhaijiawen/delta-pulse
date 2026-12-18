@@ -260,7 +260,7 @@ spotAssetCtxs[m]        = {coin: 交易对名称, markPx, midPx, prevDayPx, dayN
 - 客户端用 60 秒滑动窗口控制权重，预算为 `rate_budget_per_min`（默认 900）。预算不足时请求被跳过并计入“限速跳过”，该周期复用缓存，不会堆积请求。
 - 收到 HTTP 429 时会按 `Retry-After`（没有则指数退避）暂停整个客户端，并清空窗口。
 - 若把 `poll_interval_sec` 调到 20 秒以下，或 HIP-3 dex 数量增加，建议把 `hip3_poll_every` 调到 2～3，或降低 `max_book_targets`。启动日志会给出提示。
-- `perpDexs` 里仍会列出已全部下架的 dex（实测 11 个里有 6 个），脚本会把它们标记为“死 dex”，每小时才复查一次，省下约 120 权重/周期。
+- `perpDexs` 里仍会列出已全部下架的 dex，脚本按 `dead_dex_recheck_every` 复查，默认每 12 周期一次。
 
 ---
 
@@ -280,3 +280,18 @@ spotAssetCtxs[m]        = {coin: 交易对名称, markPx, midPx, prevDayPx, dayN
 - HIP-3 市场有各自的交易时段（如美股、外汇），盘口在休市时段可能极薄，滑点统计应按小时分段看。
 - `open_interest` 是币数量，不是名义价值。
 - 日志与数据库时间戳均为 UTC（毫秒），与泰国的 UTC+7 相差 7 小时。
+
+### 长期资金费研究
+
+默认研究名单为 HYPE、BTC、ETH、SOL。配置 `study_spot_bases` 将永续名称映射到现货基础资产名称，默认分别为 HYPE、UBTC、UETH、USOL；通过 `study_spot_quote` 选择 USDC 交易对。请核对包装资产的兑换关系和数量单位。找不到指定交易对时不抓取该候选盘口。名单中的标的每周期保存行情，按 `book_every` 抓双腿盘口，额外占用常规 `max_book_targets` 以外的名额。`ignore` 仍优先生效。候选现货盘口的 `market` 为 `spot_candidate`，实际交易对写入 `pair`。
+
+采集器通过公开 `fundingHistory` 接口每 `funding_history_every_sec` 秒刷新名单中的历史费率，默认 3600 秒。首次回溯 `funding_history_initial_hours` 小时，默认 168 小时。记录写入 `funding_history`，包含结算时间、费率和溢价。历史费率请求每 20 条返回记录另计权重。现有数据库启动时会自动建表。
+
+运行分析
+
+```bash
+.venv/bin/python scripts/analyze_carry.py --db data/delta_pulse.db
+.venv/bin/python scripts/analyze_carry.py --db data/delta_pulse.db --notional 1000 --fee-bps 23 --slippage-bps 5
+```
+
+脚本统计连续 24、48、72 个小时结算的空永续资金费，扣除按单腿名义价值计算的往返假设成本。盘口汇总显示两腿完整成交的样本数和单次入场滑点中位数。若窗口两端各有两分钟内的双腿盘口，还会给出按中价和等数量估算的基差损益。窗口相互重叠，资金费按固定名义金额估算，未计入保证金占用、借贷、强平风险及实际成交。默认手续费假设需按账户费率调整，滑点参数默认 0，须自行填写。历史费率不能补回过去未采集的盘口。

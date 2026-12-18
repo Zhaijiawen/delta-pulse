@@ -16,20 +16,20 @@ if [[ ! -f "$DB" ]]; then
   exit 1
 fi
 
-# 把 WAL 内容合并进主库文件；对正在运行的采集进程安全（只读打包）
-sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE);" 2>/dev/null || \
-  python3 - "$DB" <<'EOF'
-import sqlite3, sys
-sqlite3.connect(sys.argv[1], timeout=30).execute("PRAGMA wal_checkpoint(TRUNCATE)")
-EOF
-
 mkdir -p "$OUT" dist
-cp "$DB" "$OUT/"
+# 使用 SQLite 备份接口获取一致快照，采集器可以继续运行。
+python3 - "$DB" "$OUT/$(basename "$DB")" <<'EOF'
+import sqlite3, sys
+from pathlib import Path
+with sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True, timeout=30) as source:
+    with sqlite3.connect(sys.argv[2]) as target:
+        source.backup(target)
+EOF
 [[ -d logs ]] && cp -r logs "$OUT/"
 [[ -f config.json ]] && cp config.json "$OUT/"
 
 if [[ $CSV -eq 1 ]]; then
-  python3 scripts/export_csv.py --db "$DB" --out "$OUT/csv"
+  python3 scripts/export_csv.py --db "$OUT/$(basename "$DB")" --out "$OUT/csv"
 fi
 
 cat > "$OUT/README_DATA.txt" <<EOF

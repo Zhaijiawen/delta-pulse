@@ -34,6 +34,7 @@ class Collector:
         # 供心跳使用
         self.last_top: list[dict[str, Any]] = []
         self.last_watch_count = 0
+        self._history_next: dict[tuple[str, str], float] = {}
 
     # ------------------------------------------------------------------ 元数据
     def _refresh_perp_dexs(self) -> bool:
@@ -143,6 +144,51 @@ class Collector:
             return 0, None, None, f"{coin[1:]}/{'/'.join(sorted({x['quote'] for x in p}))}"
         return 0, None, None, None
 
+    def _study_pair(self, coin: str) -> str | None:
+        base = self.cfg.study_spot_bases.get(coin)
+        return next((p["pair"] for p in self.spot_map.get(base, [])
+                     if p["quote"] == self.cfg.study_spot_quote), None)
+
+    def _collect_history(self, assets: list[dict[str, Any]], now: int) -> None:
+        for a in assets:
+            dex, coin = a["dex"], a["coin"]
+            if a["is_delisted"] or coin in self.cfg.ignore or coin not in self.cfg.study_spot_bases:
+                continue
+            key = (dex, coin)
+            if time.monotonic() < self._history_next.get(key, 0):
+                continue
+            last = self.store.latest_funding_time(dex, coin)
+            start = max(0, last - 2 * 3600000) if last is not None else max(
+                0, now - self.cfg.funding_history_initial_hours * 3600000)
+            success = False
+            # 每次最多三页，长时间停机后下次继续从已保存的位置补齐。
+            for _ in range(3):
+                data = self.client.info({"type": "fundingHistory", "coin": coin,
+                                         "startTime": start, "endTime": now})
+                if not isinstance(data, list):
+                    break
+                rows = []
+                for item in data:
+                    if not isinstance(item, dict) or item.get("coin") != coin:
+                        continue
+                    try:
+                        stamp = int(item["time"])
+                        rate = _f(item.get("fundingRate"))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if rate is not None and start <= stamp <= now:
+                        rows.append((dex, coin, stamp, rate, _f(item.get("premium")), now))
+                self.store.save_funding_history(rows)
+                if len(data) < 500:
+                    success = True
+                    break
+                if not rows or max(r[2] for r in rows) < start:
+                    break
+                start = max(r[2] for r in rows) + 1
+            self._history_next[key] = time.monotonic() + (self.cfg.funding_history_every_sec if success else 60)
+            if not success:
+                log.warning("历史费率尚未补齐 coin=%s，下周期或稍后继续", coin)
+
     # ------------------------------------------------------------------ 周期
     def run_cycle(self) -> dict[str, Any]:
         self.cycle += 1
@@ -206,6 +252,7 @@ class Collector:
                 and not a["is_delisted"]
                 and (
                     a["coin"] in force
+                    or a["coin"] in cfg.study_spot_bases
                     or (funding is not None and abs(funding) >= thr)
                     or (a["has_spot"] and (a["day_ntl_vlm"] or 0) >= cfg.watch_min_volume_usd)
                 )
@@ -258,7 +305,9 @@ class Collector:
         # 6) 盘口与滑点模拟：只对关注标的，按 |费率| 降序取前 max_book_targets 个
         book_rows = []
         if book_round:
-            targets = sorted(watched, key=lambda a: (-(abs(a["funding"] or 0)), -(a["day_ntl_vlm"] or 0)))[: cfg.max_book_targets]
+            study = [a for a in watched if a["coin"] in cfg.study_spot_bases]
+            others = [a for a in watched if a["coin"] not in cfg.study_spot_bases]
+            targets = study + sorted(others, key=lambda a: (-(abs(a["funding"] or 0)), -(a["day_ntl_vlm"] or 0)))[:cfg.max_book_targets]
             summary["book_targets"] = len(targets)
             for a in targets:
                 coin = a["coin"]
@@ -270,12 +319,15 @@ class Collector:
                     log.warning("l2Book 无数据 coin=%s", coin)
                     continue
                 self._book_rows_for(book, a["dex"], coin, "perp", coin, ts, book_rows)
-                if a["has_spot"] and cfg.book_include_spot and a["spot_pair"]:
-                    sbook = self.client.info({"type": "l2Book", "coin": a["spot_pair"]})
+                study_pair = self._study_pair(coin) if coin in cfg.study_spot_bases else None
+                pair = study_pair or a["spot_pair"]
+                if pair and cfg.book_include_spot:
+                    market = "spot_candidate" if study_pair and study_pair != a["spot_pair"] else "spot"
+                    sbook = self.client.info({"type": "l2Book", "coin": pair})
                     if isinstance(sbook, dict):
-                        self._book_rows_for(sbook, a["dex"], coin, "spot", a["spot_pair"], ts, book_rows)
+                        self._book_rows_for(sbook, a["dex"], coin, market, pair, ts, book_rows)
                     else:
-                        log.warning("现货 l2Book 无数据 pair=%s", a["spot_pair"])
+                        log.warning("现货 l2Book 无数据 pair=%s", pair)
         summary["book_rows"] = len(book_rows)
 
         # 7) 事件状态（每个周期都对全部标的设计，用于统计脉冲出现与持续时长）
@@ -289,6 +341,7 @@ class Collector:
             st["requests"], st["errors"], st["rate_deferred"],
         )
         summary["new_events"] = self.store.commit_cycle(cycle_row, funding_rows, spot_rows, book_rows, event_states, thr)
+        self._collect_history(assets, ts)
 
         self.last_top = sorted(assets, key=lambda a: -(abs(a["funding"] or 0)))[:5]
         self.last_watch_count = len(watched)

@@ -43,6 +43,12 @@ DEFAULTS: dict[str, Any] = {
     # 忽略列表（同样格式），例如 ["XYZ100", "xyz:XYZ100"]
     "ignore": [],
 
+    # 长期资金费研究，映射须核对资产身份及单位。空对象关闭此研究名单。
+    "study_spot_bases": {"HYPE": "HYPE", "BTC": "UBTC", "ETH": "UETH", "SOL": "USOL"},
+    "study_spot_quote": "USDC",
+    "funding_history_every_sec": 3600,
+    "funding_history_initial_hours": 168,
+
     # ---------- 盘口 / 滑点模拟 ----------
     "max_book_targets": 20,         # 每个抓盘口周期最多抓多少个永续标的（按 |费率| 降序）
     "book_every": 1,                # 每 N 个周期抓一次盘口
@@ -62,6 +68,8 @@ DEFAULTS: dict[str, Any] = {
 
 def _coerce(raw: str, sample: Any) -> Any:
     raw = raw.strip()
+    if isinstance(sample, dict):
+        return json.loads(raw)
     if isinstance(sample, bool):
         return raw.lower() in ("1", "true", "yes", "on")
     if isinstance(sample, int):
@@ -103,6 +111,13 @@ class Config:
             raise ValueError("sim_sizes_usd 必须是非空正数列表")
         if d["funding_threshold"] <= 0:
             raise ValueError("funding_threshold 必须大于 0")
+        if not isinstance(d["study_spot_bases"], dict) or any(
+            not isinstance(k, str) or not k or not isinstance(v, str) or not v
+            for k, v in d["study_spot_bases"].items()
+        ):
+            raise ValueError("study_spot_bases 必须是永续名称到现货基础资产名称的映射")
+        if d["funding_history_every_sec"] < 60 or d["funding_history_initial_hours"] < 1:
+            raise ValueError("历史费率间隔至少 60 秒，初始回溯至少 1 小时")
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self._data)

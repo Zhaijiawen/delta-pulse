@@ -17,7 +17,7 @@ import os
 import sqlite3
 import sys
 
-ALL_TABLES = ["funding_snapshots", "funding_events", "book_snapshots", "spot_snapshots", "markets", "cycles"]
+ALL_TABLES = ["funding_snapshots", "funding_history", "funding_events", "book_snapshots", "spot_snapshots", "markets", "cycles"]
 
 
 def export(conn: sqlite3.Connection, table: str, out_dir: str, expand_sim: bool) -> str:
@@ -74,6 +74,11 @@ def main() -> int:
     os.makedirs(args.out, exist_ok=True)
     conn = sqlite3.connect(args.db)
     for t in args.tables:
+        if t not in ALL_TABLES:
+            ap.error(f"未知表: {t}")
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone():
+            print(f"跳过不存在的表 {t}", file=sys.stderr)
+            continue
         print(export(conn, t, args.out, not args.no_expand))
     return 0
 
