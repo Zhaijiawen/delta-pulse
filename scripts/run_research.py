@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""统一管理资金费采集与 HIP-3 数据流。"""
+"""统一管理资金费、跨平台基差与 HIP-3 数据流。"""
 
 import argparse
 import fcntl
@@ -52,6 +52,7 @@ def main():
         children.append(subprocess.Popen([sys.executable, "-u", "run.py", *config_args,
                                           "--duration", str(args.duration)]))
         children.append(subprocess.Popen([sys.executable, "-u", "-m", "delta_pulse.hip3_stream", *config_args]))
+        children.append(subprocess.Popen([sys.executable, "-u", "-m", "delta_pulse.carry_spread", *config_args]))
         deadline = time.monotonic() + args.duration
         log.info("统一采集启动 PID=%d，运行 %d 秒", os.getpid(), args.duration)
         while not stopping and time.monotonic() < deadline:

@@ -61,6 +61,13 @@ DEFAULTS: dict[str, Any] = {
     "hip3_book_min_interval_sec": 1.0,
     "hip3_ws_url": "wss://api.hyperliquid.xyz/ws",
 
+    # Binance 永续资金费差及到期合约基差研究
+    "carry_bases": ["BTC", "ETH", "SOL"],
+    "carry_spread_db_path": "data/carry_spread.db",
+    "binance_futures_url": "https://fapi.binance.com",
+    "carry_poll_sec": 60,
+    "carry_history_every_sec": 3600,
+
     # ---------- 盘口 / 滑点模拟 ----------
     "max_book_targets": 20,         # 每个抓盘口周期最多抓多少个永续标的（按 |费率| 降序）
     "book_every": 1,                # 每 N 个周期抓一次盘口
@@ -145,6 +152,12 @@ class Config:
             raise ValueError("hip3_coins 必须是带 dex 前缀的合约名称列表")
         if d["hip3_context_interval_sec"] < 5 or d["hip3_book_min_interval_sec"] <= 0:
             raise ValueError("HIP-3 行情间隔须至少 5 秒，盘口间隔须大于 0")
+        if not isinstance(d["carry_bases"], list) or any(
+            not isinstance(c, str) or not c.isalnum() for c in d["carry_bases"]
+        ):
+            raise ValueError("carry_bases 必须是资产名称列表")
+        if d["carry_poll_sec"] < 30 or d["carry_history_every_sec"] < 60:
+            raise ValueError("资金费差采样间隔至少 30 秒，历史刷新至少 60 秒")
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self._data)

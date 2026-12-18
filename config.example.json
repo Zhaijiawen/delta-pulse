@@ -22,6 +22,11 @@
   "hip3_db_path": "data/hip3_research.db",
   "hip3_context_interval_sec": 15,
   "hip3_book_min_interval_sec": 1.0,
+  "carry_bases": ["BTC", "ETH", "SOL"],
+  "carry_spread_db_path": "data/carry_spread.db",
+  "binance_futures_url": "https://fapi.binance.com",
+  "carry_poll_sec": 60,
+  "carry_history_every_sec": 3600,
 
   "max_book_targets": 20,
   "book_every": 1,

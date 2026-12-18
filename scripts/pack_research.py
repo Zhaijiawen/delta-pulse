@@ -20,7 +20,8 @@ def main():
     os.chdir(ROOT)
     config_path = "config.json" if Path("config.json").exists() else None
     cfg = Config.load(config_path)
-    sources = [(Path(cfg.db_path), "delta_pulse.db"), (Path(cfg.hip3_db_path), "hip3_research.db")]
+    sources = [(Path(cfg.db_path), "delta_pulse.db"), (Path(cfg.hip3_db_path), "hip3_research.db"),
+               (Path(cfg.carry_spread_db_path), "carry_spread.db")]
     for source, _ in sources:
         if not source.is_file():
             sys.exit(f"数据库不存在，请先启动统一采集 {source}")
@@ -50,7 +51,8 @@ def main():
         (folder / "README_DATA.txt").write_text(
             f"采集包 {stamp} UTC\ndelta_pulse.db 为资金费和跨平台盘口。\n"
             "hip3_research.db 为 HIP-3 盘口、成交和参考价格。\n"
-            "两个数据库分别通过 SQLite 备份接口生成。\n", encoding="utf-8")
+            "carry_spread.db 为 Binance 永续、现货和到期合约数据。\n"
+            "数据库分别通过 SQLite 备份接口生成。\n", encoding="utf-8")
         archive = dist / f"{name}.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(folder, arcname=name)
