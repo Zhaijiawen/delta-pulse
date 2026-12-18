@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from typing import Any
@@ -38,6 +37,12 @@ class BinanceSpot:
                 return None
             response.raise_for_status()
             return response.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status >= 500:
+                self.blocked_until = time.monotonic() + 30
+            log.warning("Binance %s HTTP %s: %s", path, status, exc.response.text[:300])
+            return None
         except (httpx.HTTPError, ValueError) as exc:
             self.blocked_until = time.monotonic() + 30
             log.warning("Binance 公共行情请求失败 %s，30 秒后重试", exc)
@@ -46,11 +51,11 @@ class BinanceSpot:
     def refresh(self) -> None:
         if not self.symbols or time.monotonic() < self.refresh_at:
             return
-        data = self._get("/api/v3/exchangeInfo", {"symbols": json.dumps(sorted(set(self.symbols.values())))})
-        if not isinstance(data, dict) or not isinstance(data.get("symbols"), list):
-            self.refresh_at = time.monotonic() + 60
-            return
-        markets = {s.get("symbol"): s for s in data["symbols"] if isinstance(s, dict)}
+        markets = {}
+        for symbol in sorted(set(self.symbols.values())):
+            data = self._get("/api/v3/exchangeInfo", {"symbol": symbol})
+            if isinstance(data, dict) and isinstance(data.get("symbols"), list):
+                markets.update({s.get("symbol"): s for s in data["symbols"] if isinstance(s, dict)})
         self.valid = {}
         for coin, symbol in self.symbols.items():
             m = markets.get(symbol, {})
@@ -59,7 +64,7 @@ class BinanceSpot:
                 self.valid[coin] = symbol
             else:
                 log.warning("Binance 现货映射未通过核对 %s -> %s", coin, symbol)
-        self.refresh_at = time.monotonic() + 3600
+        self.refresh_at = time.monotonic() + (3600 if len(self.valid) == len(self.symbols) else 60)
 
     def book(self, coin: str) -> tuple[str, int, dict] | None:
         self.refresh()

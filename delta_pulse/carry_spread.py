@@ -191,6 +191,7 @@ def main():
     parser.add_argument("--config")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = Config.load(args.config)
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

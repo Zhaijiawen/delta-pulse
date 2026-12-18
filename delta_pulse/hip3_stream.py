@@ -199,6 +199,7 @@ def main():
     parser.add_argument("--config")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         asyncio.run(run(Config.load(args.config)))
     except KeyboardInterrupt:
